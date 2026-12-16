@@ -19,12 +19,11 @@ __all__ = [
 try:
     import jax
     import jax.numpy as jnp
-    from jax import custom_jvp, tree_map
-    from jax.interpreters.batching import BatchTracer
+    from jax import custom_jvp
+    from jax.tree_util import tree_map
 except ImportError:
     jax, jnp = None, None
 
-    BatchTracer = None
     tree_map = None
 
     class custom_jvp:
@@ -49,7 +48,9 @@ def is_jitted() -> bool:
     elif jax.config.jax_disable_jit:
         return True
     else:
-        return jax.core.cur_sublevel().level > 0
+        if hasattr(jax.core, "cur_sublevel"):
+            return jax.core.cur_sublevel().level > 0
+        return not jax.core.trace_ctx.is_top_level()
 
 
 def which_np(*args: Any):
@@ -58,7 +59,7 @@ def which_np(*args: Any):
         return onp
 
     checker = lambda a: (  # noqa: E731
-        isinstance(a, (jnp.ndarray, BatchTracer)) and not isinstance(a, onp.ndarray)
+        isinstance(a, (jnp.ndarray, jax.core.Tracer)) and not isinstance(a, onp.ndarray)
     )
     if builtins.any(jax.tree_util.tree_leaves(tree_map(checker, args))):
         return jnp
